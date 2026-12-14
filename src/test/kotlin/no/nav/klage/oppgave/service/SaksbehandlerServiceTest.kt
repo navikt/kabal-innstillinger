@@ -21,6 +21,9 @@ import no.nav.klage.oppgave.domain.saksbehandler.entities.SaksbehandlerAccess
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import java.time.LocalDate
 
 class SaksbehandlerServiceTest {
     private val innstillingerService: InnstillingerService = mockk()
@@ -78,13 +81,18 @@ class SaksbehandlerServiceTest {
 
     private val fnr = "FNR"
 
-    private val saksbehandlerService =
+    private val today = LocalDate.now()
+
+    private fun saksbehandlerServiceWithAnketeamRequiredFrom(date: LocalDate): SaksbehandlerService =
         SaksbehandlerService(
             innstillingerService = innstillingerService,
             klageLookupGateway = klageLookupGateway,
             tilgangService = tilgangService,
             saksbehandlerAccessService = saksbehandlerAccessService,
+            anketeamRequiredFromDate = date,
         )
+
+    private val saksbehandlerService = saksbehandlerServiceWithAnketeamRequiredFrom(today)
 
     private val person =
         PersonResponse(
@@ -517,6 +525,115 @@ class SaksbehandlerServiceTest {
             val result = saksbehandlerService.getDataOmSaksbehandler(navIdent = saksbehandlerIdent1)
 
             assertThat(result.roller).containsExactly(AzureGroup.KABAL_SAKSBEHANDLING.id)
+        }
+    }
+
+    @Nested
+    inner class AnketeamRequirement {
+        // Dagen før fra-og-med-dato tilsvarer at datoen er i morgen.
+        private val dagenFoer = today.plusDays(1)
+        private val fraOgMedDato = today
+
+        private fun setupSaksbehandlereMedOgUtenAnketeam() {
+            every { klageLookupGateway.getPerson(any()) }.returns(person)
+            every { klageLookupGateway.getUserGroupsBatched(any()) } answers {
+                batchedGroupsForSaksbehandlere(*firstArg<List<String>>().toTypedArray())
+            }
+            grantAccessToAll()
+            every { saksbehandlerAccessService.getAllSaksbehandlerAccessesForYtelse(Ytelse.AAP_AAP) }.returns(
+                listOf(
+                    SaksbehandlerAccess(saksbehandlerIdent = saksbehandlerIdent1, modifiedBy = "", anketeam = true),
+                    SaksbehandlerAccess(saksbehandlerIdent = saksbehandlerIdent2, modifiedBy = "", anketeam = false),
+                ),
+            )
+            every { klageLookupGateway.getUserInfoForNavIdentList(any()) } answers {
+                listOf(saksbehandler1PersonligInfo, saksbehandler2PersonligInfo)
+                    .filter { it.navIdent in firstArg<List<String>>() }
+            }
+        }
+
+        private fun saksbehandlereFor(
+            type: Type,
+            date: LocalDate,
+        ): Set<Saksbehandler> =
+            saksbehandlerServiceWithAnketeamRequiredFrom(date)
+                .getSaksbehandlere(
+                    fnr = fnr,
+                    ytelse = Ytelse.AAP_AAP,
+                    sakId = null,
+                    fagsystem = Fagsystem.AO01,
+                    type = type,
+                ).saksbehandlere
+                .toSet()
+
+        @ParameterizedTest
+        @EnumSource(
+            value = Type::class,
+            names = [
+                "ANKE_FOER_2027",
+                "ANKE_I_TRYGDERETTEN_FOER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_FOER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_I_TRYGDERETTEN_FOER_2027",
+                "BEHANDLING_ETTER_TRYGDERETTEN_OPPHEVET",
+            ],
+        )
+        fun `datostyrte typer krever ikke anketeam dagen foer fra-og-med-dato`(type: Type) {
+            setupSaksbehandlereMedOgUtenAnketeam()
+            assertThat(saksbehandlereFor(type = type, date = dagenFoer)).containsExactlyInAnyOrder(saksbehandler1, saksbehandler2)
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+            value = Type::class,
+            names = [
+                "ANKE_FOER_2027",
+                "ANKE_I_TRYGDERETTEN_FOER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_FOER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_I_TRYGDERETTEN_FOER_2027",
+                "BEHANDLING_ETTER_TRYGDERETTEN_OPPHEVET",
+            ],
+        )
+        fun `datostyrte typer krever anketeam fra og med dato`(type: Type) {
+            setupSaksbehandlereMedOgUtenAnketeam()
+            assertThat(saksbehandlereFor(type = type, date = fraOgMedDato)).containsExactly(saksbehandler1)
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+            value = Type::class,
+            names = [
+                "ANKE_ETTER_2027",
+                "ANKE_I_TRYGDERETTEN_ETTER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_ETTER_2027",
+                "BEGJAERING_OM_GJENOPPTAK_I_TRYGDERETTEN_ETTER_2027",
+            ],
+        )
+        fun `etter-2027-typer krever alltid anketeam`(type: Type) {
+            setupSaksbehandlereMedOgUtenAnketeam()
+            assertThat(saksbehandlereFor(type = type, date = dagenFoer)).containsExactly(saksbehandler1)
+            assertThat(saksbehandlereFor(type = type, date = fraOgMedDato)).containsExactly(saksbehandler1)
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = Type::class, names = ["KLAGE", "OMGJOERINGSKRAV"])
+        fun `klage og omgjoeringskrav krever aldri anketeam`(type: Type) {
+            setupSaksbehandlereMedOgUtenAnketeam()
+            assertThat(saksbehandlereFor(type = type, date = fraOgMedDato)).containsExactlyInAnyOrder(saksbehandler1, saksbehandler2)
+        }
+
+        @Test
+        fun `medunderskriver for anke krever anketeam fra og med dato`() {
+            setupSaksbehandlereMedOgUtenAnketeam()
+            val result =
+                saksbehandlerServiceWithAnketeamRequiredFrom(fraOgMedDato).getMedunderskrivere(
+                    ident = "ANNEN_IDENT",
+                    ytelse = Ytelse.AAP_AAP,
+                    fnr = fnr,
+                    sakId = null,
+                    fagsystem = Fagsystem.AO01,
+                    type = Type.ANKE_FOER_2027,
+                )
+            assertThat(result.medunderskrivere).containsExactly(saksbehandler1)
         }
     }
 }

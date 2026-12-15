@@ -19,8 +19,10 @@ import no.nav.klage.oppgave.domain.saksbehandler.SaksbehandlerInnstillinger
 import no.nav.klage.oppgave.domain.saksbehandler.SaksbehandlerName
 import no.nav.klage.oppgave.util.generateShortNameOrNull
 import no.nav.klage.oppgave.util.getLogger
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 
 @Service
 @Transactional
@@ -29,12 +31,31 @@ class SaksbehandlerService(
     private val tilgangService: TilgangService,
     private val saksbehandlerAccessService: SaksbehandlerAccessService,
     private val klageLookupGateway: KlageLookupGateway,
+    @Value($$"#{T(java.time.LocalDate).parse('${ANKETEAM_REQUIRED_FROM_DATE}')}")
+    private val anketeamRequiredFromDate: LocalDate,
 ) {
     companion object {
         @Suppress("JAVA_CLASS_ON_COMPANION")
         private val logger = getLogger(javaClass.enclosingClass)
 
         const val ANKETEAM_ROLE = "ANKETEAM"
+
+        private val typesAlwaysRequiringAnketeam =
+            setOf(
+                Type.ANKE_ETTER_2027,
+                Type.ANKE_I_TRYGDERETTEN_ETTER_2027,
+                Type.BEGJAERING_OM_GJENOPPTAK_ETTER_2027,
+                Type.BEGJAERING_OM_GJENOPPTAK_I_TRYGDERETTEN_ETTER_2027,
+            )
+
+        private val typesRequiringAnketeamFromDate =
+            setOf(
+                Type.ANKE_FOER_2027,
+                Type.ANKE_I_TRYGDERETTEN_FOER_2027,
+                Type.BEGJAERING_OM_GJENOPPTAK_FOER_2027,
+                Type.BEGJAERING_OM_GJENOPPTAK_I_TRYGDERETTEN_FOER_2027,
+                Type.BEHANDLING_ETTER_TRYGDERETTEN_OPPHEVET,
+            )
     }
 
     fun getDataOmSaksbehandler(navIdent: String): SaksbehandlerInfo {
@@ -341,5 +362,10 @@ class SaksbehandlerService(
             assignedYtelseSet = saksbehandlerAccessService.getSaksbehandlerAssignedYtelseSet(navIdent),
         )
 
-    private fun anketeamIsRequired(type: Type): Boolean = type in listOf(Type.ANKE_ETTER_2027, Type.ANKE_I_TRYGDERETTEN_ETTER_2027)
+    private fun anketeamIsRequired(type: Type): Boolean =
+        when (type) {
+            in typesAlwaysRequiringAnketeam -> true
+            in typesRequiringAnketeamFromDate -> LocalDate.now() >= anketeamRequiredFromDate
+            else -> false
+        }
 }

@@ -41,8 +41,6 @@ spec:
         {{/each}}
         extra:
           - NAVident
-  kafka:
-    pool: {{kafka_pool}}
   port: 7081
   startup:
     failureThreshold: 10

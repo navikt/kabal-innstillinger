@@ -56,7 +56,6 @@ management:
         readiness:
           include:
             - readinessState
-            - egenAnsatt
   endpoints.web:
     exposure:
       include: info, health, metrics, prometheus
@@ -72,8 +71,6 @@ management:
     enabled: false
 
 SERVICE_USER_USERNAME: srvklage-saksbeh
-
-EGENANSATT_KAFKA_TOPIC: nom.skjermede-personer-v1
 
 KLAGE_LOOKUP_APP_NAME: klage-lookup
 KLAGE_LOOKUP_BASE_URL: http://klage-lookup

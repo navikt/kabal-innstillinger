@@ -12,7 +12,6 @@ db_ha: true
 db_type: POSTGRES_18
 db_instance_name: kabal-innstillinger-priv
 db_name: kabal-innstillinger
-kafka_pool: nav-prod
 
 adRoles:
   - name: KABAL_OPPGAVESTYRING_ALLE_ENHETER_ROLE_ID

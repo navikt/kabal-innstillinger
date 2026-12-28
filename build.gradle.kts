@@ -13,7 +13,7 @@ val springDocVersion = "3.3.0"
 val testContainersVersion = "2.0.5"
 val ehcacheVersion = "3.12.0"
 val kodeverkVersion = "4.0.4"
-val shedlockVersion = "7.12.0"
+val shedlockVersion = "7.13.0"
 
 plugins {
     val kotlinVersion = "2.5.0"

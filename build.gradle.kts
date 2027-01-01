@@ -12,7 +12,7 @@ val springMockkVersion = "5.0.1"
 val springDocVersion = "3.3.1"
 val testContainersVersion = "2.0.5"
 val ehcacheVersion = "3.12.0"
-val kodeverkVersion = "4.0.7"
+val kodeverkVersion = "4.1.0"
 val shedlockVersion = "7.13.0"
 
 plugins {
